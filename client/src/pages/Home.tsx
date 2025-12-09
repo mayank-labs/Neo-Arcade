@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import AppShell from "@/components/layout/AppShell";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
@@ -10,12 +10,20 @@ import { motion, AnimatePresence } from "framer-motion";
 import TicTacToe from "@/components/games/TicTacToe";
 import RockPaperScissors from "@/components/games/RockPaperScissors";
 import PixelWall from "@/components/games/PixelWall";
+import { socket, generateUsername } from "@/lib/socket";
 
 interface Message {
+  id?: string;
   user: string;
   text: string;
   time: string;
   type: "system" | "user" | "bot";
+}
+
+interface ConnectedUser {
+  id: string;
+  username: string;
+  joinedAt: number;
 }
 
 export default function Home() {
@@ -23,6 +31,11 @@ export default function Home() {
   const [selectedGame, setSelectedGame] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [username] = useState(() => generateUsername());
+  const [connectedUsers, setConnectedUsers] = useState<ConnectedUser[]>([]);
+  const [typingUsers, setTypingUsers] = useState<string[]>([]);
+  const [isConnected, setIsConnected] = useState(false);
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const [games] = useState([
     { id: "tictactoe", name: "Tic Tac Toe", players: 124, status: "Active", type: "Strategy" },
@@ -31,55 +44,84 @@ export default function Home() {
   ]);
 
   const [messages, setMessages] = useState<Message[]>([
-    { user: "System", text: "Welcome to Nexus v2.4. Connection established.", time: "10:00", type: "system" },
-    { user: "Kael", text: "Has anyone checked the new grid layout?", time: "10:02", type: "user" },
-    { user: "Sarah_X", text: "Looks clean. The framerate is stable.", time: "10:03", type: "user" },
-    { user: "System", text: "User 'Ghost' has joined the channel.", time: "10:05", type: "system" },
-    { user: "Ghost", text: "Deploying updates now.", time: "10:05", type: "user" },
+    { user: "System", text: "Initializing Nexus v2.4...", time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), type: "system" },
   ]);
 
-  // Auto-scroll to bottom
+  useEffect(() => {
+    socket.on("connect", () => {
+      setIsConnected(true);
+      socket.emit("join_chat", username);
+    });
+
+    socket.on("disconnect", () => {
+      setIsConnected(false);
+    });
+
+    socket.on("chat_history", (history: Message[]) => {
+      if (history.length > 0) {
+        setMessages(history);
+      }
+    });
+
+    socket.on("new_message", (message: Message) => {
+      setMessages(prev => [...prev, message]);
+    });
+
+    socket.on("user_joined", (message: Message) => {
+      setMessages(prev => [...prev, message]);
+    });
+
+    socket.on("user_left", (message: Message) => {
+      setMessages(prev => [...prev, message]);
+    });
+
+    socket.on("user_list", (users: ConnectedUser[]) => {
+      setConnectedUsers(users);
+    });
+
+    socket.on("user_typing", (typing: string[]) => {
+      setTypingUsers(typing.filter(u => u !== username));
+    });
+
+    return () => {
+      socket.off("connect");
+      socket.off("disconnect");
+      socket.off("chat_history");
+      socket.off("new_message");
+      socket.off("user_joined");
+      socket.off("user_left");
+      socket.off("user_list");
+      socket.off("user_typing");
+    };
+  }, [username]);
+
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages, activeTab]);
 
-  const handleSendMessage = () => {
+  const handleSendMessage = useCallback(() => {
     if (!inputText.trim()) return;
-
-    const newMessage: Message = {
-      user: "You",
-      text: inputText,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      type: "user"
-    };
-
-    setMessages(prev => [...prev, newMessage]);
+    
+    socket.emit("send_message", { text: inputText });
+    socket.emit("typing_stop");
     setInputText("");
+  }, [inputText]);
 
-    // Simulate bot response
-    if (Math.random() > 0.5) {
-      setTimeout(() => {
-        const botResponses = [
-          "Acknowledged.",
-          "Signal strength fluctuating.",
-          "New node detected.",
-          "I agree with that assessment.",
-          "Processing request...",
-          "System integrity: 98%"
-        ];
-        const randomResponse = botResponses[Math.floor(Math.random() * botResponses.length)];
-        
-        setMessages(prev => [...prev, {
-          user: `Unit_${Math.floor(Math.random() * 900) + 100}`,
-          text: randomResponse,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          type: "bot"
-        }]);
-      }, 1000 + Math.random() * 2000);
+  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setInputText(e.target.value);
+    
+    socket.emit("typing_start");
+    
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
     }
-  };
+    
+    typingTimeoutRef.current = setTimeout(() => {
+      socket.emit("typing_stop");
+    }, 2000);
+  }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
@@ -120,20 +162,30 @@ export default function Home() {
             <Separator className="bg-border/50 mb-6" />
 
             <div>
-              <h2 className="text-xs font-ui uppercase text-muted-foreground tracking-widest mb-4">Active Nodes</h2>
+              <h2 className="text-xs font-ui uppercase text-muted-foreground tracking-widest mb-4">Active Nodes ({connectedUsers.length})</h2>
               <ScrollArea className="h-[300px] pr-4">
-                {[1, 2, 3, 4, 5, 6, 7].map((i) => (
-                  <div key={i} className="flex items-center gap-3 py-2 group cursor-pointer hover:bg-white/5 px-2 transition-colors">
-                    <div className="w-8 h-8 bg-secondary border border-border group-hover:border-primary transition-colors flex items-center justify-center relative">
-                      <span className="text-xs font-bold text-muted-foreground group-hover:text-primary">0{i}</span>
-                      <div className="absolute top-0 right-0 w-1 h-1 bg-primary opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                    </div>
-                    <div>
-                      <div className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">User_Unit_{800 + i}</div>
-                      <div className="text-[10px] text-muted-foreground font-mono">IDLE • 24ms</div>
-                    </div>
+                {connectedUsers.length === 0 ? (
+                  <div className="text-xs text-muted-foreground py-4 text-center">
+                    {isConnected ? "No other users online" : "Connecting..."}
                   </div>
-                ))}
+                ) : (
+                  connectedUsers.map((user, i) => (
+                    <div key={user.id} className="flex items-center gap-3 py-2 group cursor-pointer hover:bg-white/5 px-2 transition-colors">
+                      <div className="w-8 h-8 bg-secondary border border-border group-hover:border-primary transition-colors flex items-center justify-center relative">
+                        <span className="text-xs font-bold text-muted-foreground group-hover:text-primary">{String(i + 1).padStart(2, '0')}</span>
+                        <div className="absolute top-0 right-0 w-2 h-2 bg-green-500 rounded-full"></div>
+                      </div>
+                      <div>
+                        <div className={`text-sm font-medium transition-colors ${user.username === username ? 'text-primary' : 'text-foreground group-hover:text-primary'}`}>
+                          {user.username === username ? `${user.username} (You)` : user.username}
+                        </div>
+                        <div className="text-[10px] text-muted-foreground font-mono">
+                          {typingUsers.includes(user.username) ? 'TYPING...' : 'ONLINE'}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
               </ScrollArea>
             </div>
           </Card>
@@ -164,9 +216,11 @@ export default function Home() {
                   {activeTab === "chat" ? "GLOBAL_FEED // LIVE" : selectedGame ? `SIMULATION // ${selectedGame.toUpperCase()}` : "SIMULATION_SELECT"}
                 </span>
               </div>
-              <div className="flex gap-2">
-                <div className="h-2 w-2 bg-primary rounded-full animate-pulse"></div>
-                <span className="text-xs font-mono text-primary">SECURE</span>
+              <div className="flex gap-2 items-center">
+                <div className={`h-2 w-2 rounded-full ${isConnected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`}></div>
+                <span className={`text-xs font-mono ${isConnected ? 'text-green-500' : 'text-red-500'}`}>
+                  {isConnected ? 'CONNECTED' : 'OFFLINE'}
+                </span>
               </div>
             </div>
 
@@ -207,17 +261,24 @@ export default function Home() {
 
                     {/* Input Area */}
                     <div className="p-4 bg-background/40 border-t border-border/40 backdrop-blur-sm">
+                      {typingUsers.length > 0 && (
+                        <div className="text-xs text-muted-foreground mb-2 font-mono animate-pulse">
+                          {typingUsers.join(", ")} {typingUsers.length === 1 ? "is" : "are"} typing...
+                        </div>
+                      )}
                       <div className="flex gap-4">
                         <Input 
                           className="bg-background/50 border-border/50 focus-visible:ring-primary font-ui tracking-wide h-12 rounded-none" 
-                          placeholder="ENTER COMMAND OR MESSAGE..." 
+                          placeholder={`[${username}] ENTER MESSAGE...`}
                           value={inputText}
-                          onChange={(e) => setInputText(e.target.value)}
+                          onChange={handleInputChange}
                           onKeyDown={handleKeyDown}
+                          data-testid="input-chat-message"
                         />
                         <Button 
                           className="h-12 w-12 rounded-none bg-primary text-primary-foreground hover:bg-primary/90"
                           onClick={handleSendMessage}
+                          data-testid="button-send-message"
                         >
                           <Send className="h-5 w-5" />
                         </Button>

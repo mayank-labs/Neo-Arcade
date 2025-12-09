@@ -55,6 +55,8 @@ export async function registerRoutes(
       
       inMemoryStore.users.set(socket.id, user);
       
+      socket.emit("chat_history", [...inMemoryStore.messages]);
+      
       const systemMessage: ChatMessage = {
         id: `${Date.now()}-${socket.id}`,
         user: "System",
@@ -68,7 +70,6 @@ export async function registerRoutes(
         inMemoryStore.messages.shift();
       }
       
-      socket.emit("chat_history", inMemoryStore.messages);
       io.emit("user_joined", systemMessage);
       io.emit("user_list", Array.from(inMemoryStore.users.values()));
       
