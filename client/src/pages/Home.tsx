@@ -1,31 +1,91 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import AppShell from "@/components/layout/AppShell";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Card } from "@/components/ui/card";
-import { Send, Users, Activity, Gamepad2, Hash, Zap, ArrowRight } from "lucide-react";
+import { Send, Users, Activity, Gamepad2, Hash, Zap, ArrowRight, MonitorPlay } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import TicTacToe from "@/components/games/TicTacToe";
+import RockPaperScissors from "@/components/games/RockPaperScissors";
+import PixelWall from "@/components/games/PixelWall";
+
+interface Message {
+  user: string;
+  text: string;
+  time: string;
+  type: "system" | "user" | "bot";
+}
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState("chat");
   const [selectedGame, setSelectedGame] = useState<string | null>(null);
+  const [inputText, setInputText] = useState("");
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const games = [
+  const [games] = useState([
     { id: "tictactoe", name: "Tic Tac Toe", players: 124, status: "Active", type: "Strategy" },
     { id: "rps", name: "Rock Paper Scissors", players: 56, status: "Waiting", type: "Chance" },
     { id: "pixel", name: "Pixel Wall", players: 890, status: "Live", type: "Creative" },
-  ];
+  ]);
 
-  const messages = [
+  const [messages, setMessages] = useState<Message[]>([
     { user: "System", text: "Welcome to Nexus v2.4. Connection established.", time: "10:00", type: "system" },
     { user: "Kael", text: "Has anyone checked the new grid layout?", time: "10:02", type: "user" },
     { user: "Sarah_X", text: "Looks clean. The framerate is stable.", time: "10:03", type: "user" },
     { user: "System", text: "User 'Ghost' has joined the channel.", time: "10:05", type: "system" },
     { user: "Ghost", text: "Deploying updates now.", time: "10:05", type: "user" },
-  ];
+  ]);
+
+  // Auto-scroll to bottom
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, activeTab]);
+
+  const handleSendMessage = () => {
+    if (!inputText.trim()) return;
+
+    const newMessage: Message = {
+      user: "You",
+      text: inputText,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      type: "user"
+    };
+
+    setMessages(prev => [...prev, newMessage]);
+    setInputText("");
+
+    // Simulate bot response
+    if (Math.random() > 0.5) {
+      setTimeout(() => {
+        const botResponses = [
+          "Acknowledged.",
+          "Signal strength fluctuating.",
+          "New node detected.",
+          "I agree with that assessment.",
+          "Processing request...",
+          "System integrity: 98%"
+        ];
+        const randomResponse = botResponses[Math.floor(Math.random() * botResponses.length)];
+        
+        setMessages(prev => [...prev, {
+          user: `Unit_${Math.floor(Math.random() * 900) + 100}`,
+          text: randomResponse,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          type: "bot"
+        }]);
+      }, 1000 + Math.random() * 2000);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      handleSendMessage();
+    }
+  };
 
   return (
     <AppShell>
@@ -131,7 +191,7 @@ export default function Home() {
                             <div className="w-12 pt-1 text-xs font-mono text-muted-foreground text-right shrink-0">{msg.time}</div>
                             <div className="flex-1">
                               <div className="flex items-baseline gap-3 mb-1">
-                                <span className={`text-sm font-bold tracking-wide ${msg.type === 'system' ? 'text-accent' : 'text-primary'}`}>
+                                <span className={`text-sm font-bold tracking-wide ${msg.type === 'system' ? 'text-accent' : msg.user === 'You' ? 'text-white' : 'text-primary'}`}>
                                   {msg.type === 'system' ? `[${msg.user}]` : msg.user}
                                 </span>
                               </div>
@@ -141,6 +201,7 @@ export default function Home() {
                             </div>
                           </div>
                         ))}
+                        <div ref={scrollRef} />
                       </div>
                     </ScrollArea>
 
@@ -150,8 +211,14 @@ export default function Home() {
                         <Input 
                           className="bg-background/50 border-border/50 focus-visible:ring-primary font-ui tracking-wide h-12 rounded-none" 
                           placeholder="ENTER COMMAND OR MESSAGE..." 
+                          value={inputText}
+                          onChange={(e) => setInputText(e.target.value)}
+                          onKeyDown={handleKeyDown}
                         />
-                        <Button className="h-12 w-12 rounded-none bg-primary text-primary-foreground hover:bg-primary/90">
+                        <Button 
+                          className="h-12 w-12 rounded-none bg-primary text-primary-foreground hover:bg-primary/90"
+                          onClick={handleSendMessage}
+                        >
                           <Send className="h-5 w-5" />
                         </Button>
                       </div>
@@ -177,7 +244,7 @@ export default function Home() {
                         
                         <div className="relative z-10 flex justify-between items-start mb-4">
                           <div className="p-2 bg-primary/10 rounded-none border border-primary/20">
-                            <Gamepad2 className="w-6 h-6 text-primary" />
+                            {game.id === 'pixel' ? <MonitorPlay className="w-6 h-6 text-primary" /> : <Gamepad2 className="w-6 h-6 text-primary" />}
                           </div>
                           <span className="text-[10px] uppercase tracking-widest text-muted-foreground border border-border px-2 py-1">{game.type}</span>
                         </div>
@@ -211,12 +278,38 @@ export default function Home() {
                   </motion.div>
                 )}
 
-                {activeTab === "games" && selectedGame !== "tictactoe" && selectedGame !== null && (
-                   <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-                      <div className="text-4xl font-display text-primary/20 mb-4">LOCKED</div>
-                      <p>Simulation not yet available.</p>
-                      <Button variant="outline" className="mt-4" onClick={() => setSelectedGame(null)}>Return</Button>
-                   </div>
+                {activeTab === "games" && selectedGame === "rps" && (
+                  <motion.div
+                    key="game-rps"
+                    initial={{ opacity: 0, scale: 0.95 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 1.05 }}
+                    className="h-full"
+                  >
+                    <div className="absolute top-4 left-4 z-10">
+                      <Button variant="outline" size="sm" onClick={() => setSelectedGame(null)} className="rounded-none border-border hover:border-primary text-xs">
+                        &larr; BACK TO MENU
+                      </Button>
+                    </div>
+                    <RockPaperScissors />
+                  </motion.div>
+                )}
+
+                {activeTab === "games" && selectedGame === "pixel" && (
+                  <motion.div
+                    key="game-pixel"
+                    initial={{ opacity: 0, scale: 0.95 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 1.05 }}
+                    className="h-full"
+                  >
+                    <div className="absolute top-4 left-4 z-10">
+                      <Button variant="outline" size="sm" onClick={() => setSelectedGame(null)} className="rounded-none border-border hover:border-primary text-xs">
+                        &larr; BACK TO MENU
+                      </Button>
+                    </div>
+                    <PixelWall />
+                  </motion.div>
                 )}
               </AnimatePresence>
             </div>
