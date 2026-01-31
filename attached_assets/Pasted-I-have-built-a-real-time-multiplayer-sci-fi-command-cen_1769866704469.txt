@@ -1,0 +1,137 @@
+I have built a real-time multiplayer sci-fi command-center platform called “NEXUS OS.”
+It includes:
+
+Global chat using Socket.IO
+
+Typing indicators
+
+Online users list
+
+System logs
+
+Mini-games dashboard (Tic Tac Toe / Rock Paper Scissors / Pixel Wall)
+
+Battleship game planned but not fully implemented
+
+User profile panel planned (XP, badges, rank, avatar)
+
+The project visually works, but several features are still static or non-functional.
+I want you to:
+
+🔧 1. Review the entire codebase
+
+Identify static/non-working components
+
+Find missing socket listeners/emitters
+
+Detect UI logic that’s not wired to backend
+
+Check folder structure
+
+Validate backend routing + namespace structure
+
+Suggest improvements to code quality and maintainability
+
+🚀 2. Fix all real-time features
+
+Make all of these fully functional:
+
+Global chat
+
+Typing indicator
+
+Online status
+
+Joining/leaving socket logs
+
+Real-time game matchmaking
+
+Game-room communication
+
+Simulation selection panel
+
+System status indicators (uptime, latency)
+
+Convert any placeholder UI → real, functional logic.
+
+🎮 3. Implement/complete missing modules
+A. Battleship Game (priority)
+
+Build a functional 10×10 board
+
+Add real-time turn system
+
+Add ship placement
+
+Add hit/miss logic
+
+Add win detection
+
+Add Socket.IO communication
+
+B. User Profile Bar
+
+XP progress
+
+Rank titles
+
+Badges
+
+Avatar support
+
+User status: online / idle / in-game
+
+Persist profiles in backend
+
+🧠 4. Convert app into a real-time production-ready system
+
+Ensure Socket.IO connection handling is robust
+
+Add unique user IDs / session persistence
+
+Add proper file structure: server, public, components, sockets
+
+Implement optimistic UI for chat messages
+
+Sync game states across clients reliably
+
+Handle auto reconnection and server restarts
+
+Make all stats & system metrics dynamic (fake or real)
+
+🌐 5. Prepare for Deployment
+
+Add environment variables
+
+Use production Socket.IO configuration
+
+Optimize build for Replit deployment
+
+Fix CORS issues
+
+Add start scripts
+
+Ensure static file serving works
+
+Run full integration test
+
+🎯 Final Deliverables
+
+Fully working global chat
+
+Fully working mini-games
+
+Fully working Battleship module
+
+Functional user profiles
+
+Real-time presence system
+
+Clean modular Socket.IO architecture
+
+All static UI → real functionality
+
+Replit-ready deployable version
+
+Treat this as a full audit + rebuild instruction.
+Make the project truly live, multiplayer, and ready to deploy.
