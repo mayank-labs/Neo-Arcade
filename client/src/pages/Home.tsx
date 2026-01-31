@@ -10,23 +10,26 @@ import { motion, AnimatePresence } from "framer-motion";
 import TicTacToe from "@/components/games/TicTacToe";
 import RockPaperScissors from "@/components/games/RockPaperScissors";
 import PixelWall from "@/components/games/PixelWall";
+import Battleship from "@/components/games/Battleship";
 import { socket, generateUsername } from "@/lib/socket";
+import { Progress } from "@/components/ui/progress";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Trophy, Star, Shield, Search } from "lucide-react";
 
-interface Message {
-  id?: string;
-  user: string;
-  text: string;
-  time: string;
-  type: "system" | "user" | "bot";
-}
-
-interface ConnectedUser {
+interface UserProfile {
   id: string;
   username: string;
-  joinedAt: number;
+  level: number;
+  xp: number;
+  rank: string;
+  status: string;
+  wins: number;
+  gamesPlayed: number;
 }
 
 export default function Home() {
+  const [userProfile] = useState<UserProfile | null>(null);
   const [activeTab, setActiveTab] = useState("chat");
   const [selectedGame, setSelectedGame] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
@@ -36,12 +39,6 @@ export default function Home() {
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
   const [isConnected, setIsConnected] = useState(false);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  const [games] = useState([
-    { id: "tictactoe", name: "Tic Tac Toe", players: 124, status: "Active", type: "Strategy" },
-    { id: "rps", name: "Rock Paper Scissors", players: 56, status: "Waiting", type: "Chance" },
-    { id: "pixel", name: "Pixel Wall", players: 890, status: "Live", type: "Creative" },
-  ]);
 
   const [activeChannel, setActiveChannel] = useState("command-ops");
   const [messages, setMessages] = useState<{ [key: string]: Message[] }>({
@@ -75,12 +72,20 @@ export default function Home() {
       }));
     });
 
-    socket.on("user_joined", (message: Message) => {
-      setMessages(prev => [...prev, message]);
+    socket.on("user_joined", (message: Message & { channel?: string }) => {
+      const channel = message.channel || "command-ops";
+      setMessages(prev => ({
+        ...prev,
+        [channel]: [...(prev[channel] || []), message]
+      }));
     });
 
-    socket.on("user_left", (message: Message) => {
-      setMessages(prev => [...prev, message]);
+    socket.on("user_left", (message: Message & { channel?: string }) => {
+      const channel = message.channel || "command-ops";
+      setMessages(prev => ({
+        ...prev,
+        [channel]: [...(prev[channel] || []), message]
+      }));
     });
 
     socket.on("user_list", (users: ConnectedUser[]) => {
@@ -112,10 +117,10 @@ export default function Home() {
   const handleSendMessage = useCallback(() => {
     if (!inputText.trim()) return;
     
-    socket.emit("send_message", { text: inputText });
+    socket.emit("send_message", { text: inputText, channel: activeChannel });
     socket.emit("typing_stop");
     setInputText("");
-  }, [inputText]);
+  }, [inputText, activeChannel]);
 
   const handleInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     setInputText(e.target.value);
@@ -139,7 +144,55 @@ export default function Home() {
 
   return (
     <AppShell>
-      <div className="grid grid-cols-1 lg:grid-cols-12 h-full gap-0 lg:gap-6 p-0 lg:p-6">
+      {/* Top Profile Bar */}
+      <div className="h-16 border-b border-primary/20 bg-black/40 flex items-center px-6 justify-between backdrop-blur-md sticky top-0 z-50">
+        <div className="flex items-center gap-4">
+          <div className="relative">
+            <Avatar className="h-10 w-10 rounded-none border border-primary/40">
+              <AvatarImage src={`https://api.dicebear.com/7.x/bottts/svg?seed=${username}`} />
+              <AvatarFallback>{username[0]}</AvatarFallback>
+            </Avatar>
+            <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-green-500 border-2 border-black rounded-full shadow-[0_0_8px_rgba(34,197,94,0.6)]"></div>
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="font-display text-sm tracking-wider text-primary">{username}</span>
+              <Badge variant="outline" className="text-[9px] h-4 px-1 rounded-none border-primary/40 text-primary uppercase font-mono tracking-tighter">LVL_{userProfile?.level || 1}</Badge>
+            </div>
+            <div className="flex items-center gap-2 mt-0.5 w-32">
+              <Progress value={45} className="h-1 rounded-none bg-primary/10" />
+              <span className="text-[8px] font-mono text-muted-foreground whitespace-nowrap">450 / 1000 XP</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="hidden md:flex items-center gap-8">
+          <div className="flex flex-col items-center">
+            <span className="text-[9px] font-ui uppercase text-muted-foreground tracking-widest mb-0.5">Rank</span>
+            <span className="text-xs font-mono text-accent flex items-center gap-1.5"><Shield className="w-3 h-3" /> {userProfile?.rank || "RECRUIT"}</span>
+          </div>
+          <div className="flex flex-col items-center">
+            <span className="text-[9px] font-ui uppercase text-muted-foreground tracking-widest mb-0.5">Wins</span>
+            <span className="text-xs font-mono text-primary flex items-center gap-1.5"><Trophy className="w-3 h-3" /> {userProfile?.wins || 0}</span>
+          </div>
+          <div className="flex flex-col items-center">
+            <span className="text-[9px] font-ui uppercase text-muted-foreground tracking-widest mb-0.5">Win_Rate</span>
+            <span className="text-xs font-mono text-primary">0.0%</span>
+          </div>
+        </div>
+        
+        <div className="flex items-center gap-3">
+          <div className="flex -space-x-1">
+             {[1,2,3].map(i => (
+               <div key={i} className="w-6 h-6 rounded-none border border-primary/20 bg-primary/5 flex items-center justify-center">
+                 <Star className="w-3 h-3 text-primary/40" />
+               </div>
+             ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 h-[calc(100vh-64px)] gap-0 lg:gap-6 p-0 lg:p-6">
         
         {/* Left Panel - Navigation / Status */}
         <div className="hidden lg:flex flex-col col-span-3 gap-6">
@@ -152,8 +205,24 @@ export default function Home() {
                   className="w-full justify-start rounded-none h-12 font-ui uppercase tracking-wide border border-transparent hover:border-primary/20 transition-all"
                   onClick={() => { setActiveTab("chat"); setSelectedGame(null); }}
                 >
-                  <Hash className="mr-3 h-4 w-4 text-primary" /> Global Chat
+                  <Hash className="mr-3 h-4 w-4 text-primary" /> Command Feed
                 </Button>
+                
+                {activeTab === "chat" && (
+                  <div className="pl-6 space-y-1 mb-4">
+                    {["command-ops", "tactical-arena", "engineering", "broadcast"].map(channel => (
+                      <Button
+                        key={channel}
+                        variant="ghost"
+                        size="sm"
+                        className={`w-full justify-start rounded-none h-8 text-[10px] uppercase tracking-tighter ${activeChannel === channel ? 'text-primary bg-primary/10' : 'text-muted-foreground'}`}
+                        onClick={() => setActiveChannel(channel)}
+                      >
+                        # {channel}
+                      </Button>
+                    ))}
+                  </div>
+                )}
                 <Button 
                   variant={activeTab === "games" ? "secondary" : "ghost"} 
                   className="w-full justify-start rounded-none h-12 font-ui uppercase tracking-wide border border-transparent hover:border-primary/20 transition-all"
@@ -220,8 +289,8 @@ export default function Home() {
             <div className="p-4 border-b border-border/40 flex justify-between items-center bg-black/20">
               <div className="flex items-center gap-2">
                 {activeTab === "chat" ? <Hash className="h-4 w-4 text-primary" /> : <Gamepad2 className="h-4 w-4 text-accent" />}
-                <span className="font-display tracking-wider text-sm">
-                  {activeTab === "chat" ? "GLOBAL_FEED // LIVE" : selectedGame ? `SIMULATION // ${selectedGame.toUpperCase()}` : "SIMULATION_SELECT"}
+                <span className="font-display tracking-wider text-sm uppercase">
+                  {activeTab === "chat" ? `CHANNEL // ${activeChannel.replace('-', '_')}` : selectedGame ? `SIMULATION // ${selectedGame.toUpperCase()}` : "SIMULATION_SELECT"}
                 </span>
               </div>
               <div className="flex gap-2 items-center">
@@ -245,7 +314,7 @@ export default function Home() {
                     {/* Chat Area */}
                     <ScrollArea className="flex-1 p-6">
                       <div className="space-y-6">
-                        {messages.map((msg, i) => (
+                        {(messages[activeChannel] || []).map((msg, i) => (
                           <div 
                             key={i} 
                             className={`flex gap-4 ${msg.type === 'system' ? 'opacity-70' : ''}`}
@@ -364,20 +433,15 @@ export default function Home() {
                   </motion.div>
                 )}
 
-                {activeTab === "games" && selectedGame === "pixel" && (
+                {activeTab === "games" && selectedGame === "battleship" && (
                   <motion.div
-                    key="game-pixel"
+                    key="game-battleship"
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 1.05 }}
                     className="h-full"
                   >
-                    <div className="absolute top-4 left-4 z-10">
-                      <Button variant="outline" size="sm" onClick={() => setSelectedGame(null)} className="rounded-none border-border hover:border-primary text-xs">
-                        &larr; BACK TO MENU
-                      </Button>
-                    </div>
-                    <PixelWall />
+                    <Battleship onBack={() => setSelectedGame(null)} />
                   </motion.div>
                 )}
               </AnimatePresence>

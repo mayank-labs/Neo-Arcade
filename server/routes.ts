@@ -104,11 +104,16 @@ export async function registerRoutes(
       
       inMemoryStore.users.set(socket.id, user);
       
+      const opsChannelHistory = inMemoryStore.messages.filter(m => m.channel === "command-ops");
+      const arenaChannelHistory = inMemoryStore.messages.filter(m => m.channel === "tactical-arena");
+      const engChannelHistory = inMemoryStore.messages.filter(m => m.channel === "engineering");
+      const broadcastChannelHistory = inMemoryStore.messages.filter(m => m.channel === "broadcast");
+
       socket.emit("chat_history", {
-        "command-ops": inMemoryStore.messages.filter(m => m.channel === "command-ops"),
-        "tactical-arena": inMemoryStore.messages.filter(m => m.channel === "tactical-arena"),
-        "engineering": inMemoryStore.messages.filter(m => m.channel === "engineering"),
-        "broadcast": inMemoryStore.messages.filter(m => m.channel === "broadcast")
+        "command-ops": opsChannelHistory,
+        "tactical-arena": arenaChannelHistory,
+        "engineering": engChannelHistory,
+        "broadcast": broadcastChannelHistory
       });
       
       const systemMessage: ChatMessage = {
@@ -426,7 +431,8 @@ export async function registerRoutes(
           user: "System",
           text: `User '${user.username}' has left the channel.`,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          type: "system"
+          type: "system",
+          channel: "command-ops"
         };
         
         inMemoryStore.messages.push(systemMessage);
