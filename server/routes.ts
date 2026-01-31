@@ -9,21 +9,34 @@ interface ChatMessage {
   text: string;
   time: string;
   type: "system" | "user" | "bot";
+  channel: string;
 }
 
 interface ConnectedUser {
   id: string;
   username: string;
   joinedAt: number;
+  level: number;
+  xp: number;
+  rank: string;
+  status: string;
 }
 
 interface GameRoom {
   id: string;
-  gameType: "tictactoe" | "rps" | "pixel";
+  gameType: "tictactoe" | "rps" | "pixel" | "battleship";
   players: { id: string; username: string }[];
-  state: TicTacToeState | RPSState | PixelState;
+  state: TicTacToeState | RPSState | PixelState | BattleshipState;
   createdAt: number;
   status: "waiting" | "playing" | "finished";
+}
+
+interface BattleshipState {
+  boards: { [playerId: string]: (string | null)[][] }; // null, ship, hit, miss
+  ships: { [playerId: string]: { type: string, positions: [number, number][], hits: number }[] };
+  currentTurn: string;
+  phase: "placement" | "battle";
+  winner: string | null;
 }
 
 interface TicTacToeState {
@@ -82,19 +95,29 @@ export async function registerRoutes(
       const user: ConnectedUser = {
         id: socket.id,
         username,
-        joinedAt: Date.now()
+        joinedAt: Date.now(),
+        level: 1,
+        xp: 0,
+        rank: "RECRUIT",
+        status: "online"
       };
       
       inMemoryStore.users.set(socket.id, user);
       
-      socket.emit("chat_history", [...inMemoryStore.messages]);
+      socket.emit("chat_history", {
+        "command-ops": inMemoryStore.messages.filter(m => m.channel === "command-ops"),
+        "tactical-arena": inMemoryStore.messages.filter(m => m.channel === "tactical-arena"),
+        "engineering": inMemoryStore.messages.filter(m => m.channel === "engineering"),
+        "broadcast": inMemoryStore.messages.filter(m => m.channel === "broadcast")
+      });
       
       const systemMessage: ChatMessage = {
         id: `${Date.now()}-${socket.id}`,
         user: "System",
         text: `User '${username}' has joined the channel.`,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        type: "system"
+        type: "system",
+        channel: "command-ops"
       };
       
       inMemoryStore.messages.push(systemMessage);
@@ -108,7 +131,7 @@ export async function registerRoutes(
       console.log(`[Socket.IO] ${username} joined chat`);
     });
 
-    socket.on("send_message", (data: { text: string }) => {
+    socket.on("send_message", (data: { text: string, channel: string }) => {
       const user = inMemoryStore.users.get(socket.id);
       if (!user) return;
 
@@ -117,7 +140,8 @@ export async function registerRoutes(
         user: user.username,
         text: data.text,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        type: "user"
+        type: "user",
+        channel: data.channel || "command-ops"
       };
 
       inMemoryStore.messages.push(message);

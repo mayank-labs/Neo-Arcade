@@ -43,8 +43,19 @@ export default function Home() {
     { id: "pixel", name: "Pixel Wall", players: 890, status: "Live", type: "Creative" },
   ]);
 
-  const [messages, setMessages] = useState<Message[]>([
-    { user: "System", text: "Initializing Nexus v2.4...", time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), type: "system" },
+  const [activeChannel, setActiveChannel] = useState("command-ops");
+  const [messages, setMessages] = useState<{ [key: string]: Message[] }>({
+    "command-ops": [],
+    "tactical-arena": [],
+    "engineering": [],
+    "broadcast": []
+  });
+
+  const [games] = useState([
+    { id: "tictactoe", name: "Tic Tac Toe", players: 124, status: "Active", type: "Strategy" },
+    { id: "rps", name: "Rock Paper Scissors", players: 56, status: "Waiting", type: "Chance" },
+    { id: "pixel", name: "Pixel Wall", players: 890, status: "Live", type: "Creative" },
+    { id: "battleship", name: "Battleship SIM", players: 234, status: "Tactical", type: "Simulation" },
   ]);
 
   useEffect(() => {
@@ -53,18 +64,15 @@ export default function Home() {
       socket.emit("join_chat", username);
     });
 
-    socket.on("disconnect", () => {
-      setIsConnected(false);
+    socket.on("chat_history", (history: { [key: string]: Message[] }) => {
+      setMessages(history);
     });
 
-    socket.on("chat_history", (history: Message[]) => {
-      if (history.length > 0) {
-        setMessages(history);
-      }
-    });
-
-    socket.on("new_message", (message: Message) => {
-      setMessages(prev => [...prev, message]);
+    socket.on("new_message", (message: Message & { channel: string }) => {
+      setMessages(prev => ({
+        ...prev,
+        [message.channel]: [...(prev[message.channel] || []), message]
+      }));
     });
 
     socket.on("user_joined", (message: Message) => {
